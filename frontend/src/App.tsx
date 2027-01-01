@@ -94,6 +94,7 @@ export default function App() {
   const [academyInitialLevel, setAcademyInitialLevel] = useState<string>('level-1');
   const [backendOnline, setBackendOnline] = useState<boolean>(false);
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
 
@@ -198,16 +199,14 @@ export default function App() {
     };
   }, []);
 
-  // Check backend health
+  // Check backend health once on load (quietly on static public hosting)
   useEffect(() => {
     const check = () => {
       fetch('/api/health')
-        .then((r) => setBackendOnline(r.ok))
+        .then((r) => setBackendOnline(r.ok && (r.headers.get('content-type') || '').includes('application/json')))
         .catch(() => setBackendOnline(false));
     };
     check();
-    const id = setInterval(check, 15000);
-    return () => clearInterval(id);
   }, []);
 
   const allLessons = COURSE_LEVELS.flatMap((l) => l.lessons);
@@ -262,10 +261,13 @@ export default function App() {
     paperCash + positions.reduce((s, p) => s + p.marginUsed, 0);
 
   return (
-    <div className="min-h-screen flex bg-[#090d16] text-slate-100">
+    <div className="min-h-screen flex bg-transparent text-slate-100">
       <Sidebar
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={(tab) => {
+          setActiveTab(tab);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
         totalXp={totalXp}
         completedCount={completedLessons.length}
         totalLessons={allLessons.length}
@@ -273,6 +275,8 @@ export default function App() {
         supabaseEnabled={isSupabaseEnabled}
         userEmail={userEmail}
         onOpenAuth={() => setAuthModalOpen(true)}
+        mobileDrawerOpen={mobileDrawerOpen}
+        setMobileDrawerOpen={setMobileDrawerOpen}
       />
 
       <AuthModal
@@ -286,7 +290,8 @@ export default function App() {
         }}
       />
 
-      <main className="flex-1 min-w-0 p-5 lg:p-7 overflow-y-auto">
+      <main className="flex-1 min-w-0 pt-16 pb-24 px-3.5 sm:px-5 lg:pt-7 lg:pb-8 lg:px-7 overflow-x-hidden">
+        <div className="max-w-[1440px] mx-auto">
         {activeTab === 'dashboard' && (
           <Dashboard
             completedLessons={completedLessons}
@@ -342,6 +347,7 @@ export default function App() {
             }}
           />
         )}
+        </div>
       </main>
     </div>
   );

@@ -12,6 +12,8 @@ import {
   ChevronLeft,
   HelpCircle,
   RotateCcw,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { COURSE_LEVELS } from '../data/curriculum';
 
@@ -34,6 +36,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
   const [selectedLevelId, setSelectedLevelId] = useState<string>(defaultLevel.id);
   const [selectedLessonId, setSelectedLessonId] = useState<string>(defaultLevel.lessons[0].id);
   const [mode, setMode] = useState<'lesson' | 'quiz'>('lesson');
+  const [mobileTocOpen, setMobileTocOpen] = useState<boolean>(false);
 
   // Quiz state
   const [answers, setAnswers] = useState<Record<string, number>>({});
@@ -56,6 +59,8 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
     setSelectedLevelId(lvlId);
     setSelectedLessonId(lessonId);
     setMode('lesson');
+    setMobileTocOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const openQuiz = (lvlId: string) => {
@@ -63,6 +68,8 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
     setMode('quiz');
     setAnswers({});
     setQuizSubmitted(false);
+    setMobileTocOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // Flat list of all lessons for Prev/Next
@@ -82,9 +89,33 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
   const isCompleted = completedLessons.includes(currentLesson.id);
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+    <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 lg:gap-6">
+      {/* Mobile Collapsible Curriculum Switcher */}
+      <div className="xl:hidden">
+        <button
+          onClick={() => setMobileTocOpen((v) => !v)}
+          className="w-full p-3.5 rounded-2xl bg-[#0d1321] border border-emerald-500/30 flex items-center justify-between text-left"
+        >
+          <div className="min-w-0 pr-2">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+              {currentLevel.badge} • Mục lục khóa học
+            </div>
+            <div className="text-xs font-bold text-white truncate mt-0.5">
+              {mode === 'quiz' ? `Quiz Level ${currentLevel.levelNumber}` : currentLesson.title}
+            </div>
+          </div>
+          <span className="shrink-0 flex items-center gap-1 text-xs font-semibold text-emerald-300 bg-emerald-500/10 px-2.5 py-1.5 rounded-xl">
+            {mobileTocOpen ? (
+              <>Đóng <ChevronUp className="w-4 h-4" /></>
+            ) : (
+              <>Chọn bài <ChevronDown className="w-4 h-4" /></>
+            )}
+          </span>
+        </button>
+      </div>
+
       {/* Left Curriculum Navigator */}
-      <div className="xl:col-span-4 space-y-3">
+      <div className={`xl:col-span-4 space-y-3 ${mobileTocOpen ? 'block' : 'hidden xl:block'}`}>
         <div className="p-4 rounded-2xl bg-[#0d1321] border border-slate-800">
           <h2 className="text-base font-bold text-white flex items-center gap-2">
             <BookOpen className="w-4 h-4 text-emerald-400" />
@@ -181,7 +212,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
       {/* Right Reader / Quiz Area */}
       <div className="xl:col-span-8">
         {mode === 'lesson' ? (
-          <article className="rounded-2xl bg-[#0d1321] border border-slate-800 p-6 lg:p-8 space-y-6">
+          <article className="rounded-2xl bg-[#0d1321] border border-slate-800 p-4 sm:p-6 lg:p-8 space-y-6">
             {/* Header */}
             <div className="border-b border-slate-800 pb-5">
               <div className="flex flex-wrap items-center gap-2 mb-2">

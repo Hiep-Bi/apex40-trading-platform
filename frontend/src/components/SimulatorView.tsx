@@ -215,43 +215,88 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   // Conversion factor to unify Paper Account in USD (~25,000 VND = 1 USD; VN30F = 100k VND/pt ≈ 4 USD/pt)
   const toUsdRate = symMeta.currency === 'VND' ? 1 / 25000 : symMeta.currency === 'PTS' ? 4 : 1;
 
-  // Load symbol list once
+  // Load symbol list once (local API -> static snapshot -> built-in fallback)
   useEffect(() => {
     fetch('/api/market/symbols')
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => (r.ok && (r.headers.get('content-type') || '').includes('application/json') ? r.json() : null))
       .then((d) => {
         if (d?.symbols?.length) setSymbols(d.symbols);
       })
       .catch(() => {});
   }, []);
 
-  // Load OHLCV whenever selectedSymbol changes
+  // Load OHLCV whenever selectedSymbol changes (Browser Live Binance -> Local API -> Real Snapshot JSON -> Fallback)
   useEffect(() => {
     let cancelled = false;
     setIsPlaying(false);
     setDataSource('loading');
-    fetch(`/api/market/ohlcv?symbol=${encodeURIComponent(selectedSymbol)}&interval=1d&limit=200`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (cancelled) return;
-        if (d?.candles?.length > 30) {
-          setAllCandles(d.candles);
-          setVisibleCount(Math.min(140, d.candles.length - 10));
-          setDataSource(d.source || 'live');
-        } else {
-          const fb = generateLocalFallback(symMeta, 200);
-          setAllCandles(fb);
-          setVisibleCount(140);
-          setDataSource('client_simulated');
+
+    const loadCandles = async () => {
+      // 1. Live Binance directly in browser for Crypto (CORS enabled globally!)
+      if (symMeta.market === 'CRYPTO' || selectedSymbol.endsWith('USDT')) {
+        try {
+          const r = await fetch(
+            `https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(selectedSymbol)}&interval=1d&limit=200`
+          );
+          if (r.ok) {
+            const raw = await r.json();
+            if (!cancelled && Array.isArray(raw) && raw.length > 30) {
+              const candles: Candle[] = raw.map((row: any[]) => ({
+                time: Math.floor(Number(row[0]) / 1000),
+                open: Number(parseFloat(row[1]).toFixed(2)),
+                high: Number(parseFloat(row[2]).toFixed(2)),
+                low: Number(parseFloat(row[3]).toFixed(2)),
+                close: Number(parseFloat(row[4]).toFixed(2)),
+                volume: Number(parseFloat(row[5]).toFixed(2)),
+              }));
+              setAllCandles(candles);
+              setVisibleCount(Math.min(140, candles.length - 10));
+              setDataSource('binance_live');
+              return;
+            }
+          }
+        } catch {}
+      }
+
+      // 2. Try local FastAPI backend if running locally
+      try {
+        const r = await fetch(`/api/market/ohlcv?symbol=${encodeURIComponent(selectedSymbol)}&interval=1d&limit=200`);
+        if (r.ok && (r.headers.get('content-type') || '').includes('application/json')) {
+          const d = await r.json();
+          if (!cancelled && d?.candles?.length > 30) {
+            setAllCandles(d.candles);
+            setVisibleCount(Math.min(140, d.candles.length - 10));
+            setDataSource(d.source || 'live');
+            return;
+          }
         }
-      })
-      .catch(() => {
-        if (cancelled) return;
+      } catch {}
+
+      // 3. Static bundled real market snapshot (updated daily by GitHub Actions!)
+      try {
+        const r = await fetch('./data/market_snapshots.json');
+        if (r.ok) {
+          const snap = await r.json();
+          const entry = snap?.ohlcv?.[selectedSymbol];
+          if (!cancelled && entry?.candles?.length > 30) {
+            setAllCandles(entry.candles);
+            setVisibleCount(Math.min(140, entry.candles.length - 10));
+            setDataSource(entry.source || 'yahoo_live');
+            return;
+          }
+        }
+      } catch {}
+
+      // 4. Deterministic realistic fallback
+      if (!cancelled) {
         const fb = generateLocalFallback(symMeta, 200);
         setAllCandles(fb);
         setVisibleCount(140);
         setDataSource('client_simulated');
-      });
+      }
+    };
+
+    loadCandles();
 
     // Set sensible default quantity per market
     if (symMeta.market === 'VN_STOCK') setQty('200');
@@ -293,6 +338,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   // Initialize TradingView Lightweight Chart
   useEffect(() => {
     if (!chartContainerRef.current) return;
+    const getChartHeight = () => (window.innerWidth < 640 ? 300 : 410);
     const chart = createChart(chartContainerRef.current, {
       layout: {
         background: { type: ColorType.Solid, color: '#0b101d' },
@@ -306,7 +352,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
       rightPriceScale: { borderColor: '#1e293b' },
       timeScale: { borderColor: '#1e293b', timeVisible: true },
       width: chartContainerRef.current.clientWidth,
-      height: 410,
+      height: getChartHeight(),
     });
 
     const candleSeries = chart.addCandlestickSeries({
@@ -342,11 +388,17 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
 
     const handleResize = () => {
       if (chartContainerRef.current && chartRef.current) {
-        chartRef.current.applyOptions({ width: chartContainerRef.current.clientWidth });
+        chartRef.current.applyOptions({
+          width: chartContainerRef.current.clientWidth,
+          height: getChartHeight(),
+        });
       }
     };
+    const ro = new ResizeObserver(handleResize);
+    ro.observe(chartContainerRef.current);
     window.addEventListener('resize', handleResize);
     return () => {
+      ro.disconnect();
       window.removeEventListener('resize', handleResize);
       chart.remove();
     };
@@ -743,13 +795,13 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   return (
     <div className="space-y-4">
       {/* Top Symbol & Account Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-[#0d1321] border border-slate-800">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-2xl bg-[#0d1321] border border-slate-800">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 lg:flex-wrap">
           {symbols.map((s) => (
             <button
               key={s.symbol}
               onClick={() => setSelectedSymbol(s.symbol)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition border ${
+              className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold transition border ${
                 selectedSymbol === s.symbol
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                   : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white'
@@ -761,19 +813,19 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
           ))}
         </div>
 
-        <div className="flex items-center gap-4 text-xs">
+        <div className="grid grid-cols-3 lg:flex items-center gap-2 lg:gap-4 text-[11px] sm:text-xs pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-800/80">
           <div>
-            <span className="text-slate-400">Tổng Tài Sản (Equity): </span>
-            <span className="font-mono font-bold text-white">${totalEquity.toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>
+            <div className="text-slate-400 lg:inline">Tài sản: </div>
+            <span className="font-mono font-bold text-white">${totalEquity.toLocaleString('en-US', { maximumFractionDigits: 0 })}</span>
           </div>
           <div>
-            <span className="text-slate-400">Tiền Mặt: </span>
+            <div className="text-slate-400 lg:inline">Tiền mặt: </div>
             <span className="font-mono font-semibold text-sky-400">${paperCash.toLocaleString('en-US', { maximumFractionDigits: 0 })}</span>
           </div>
           <div>
-            <span className="text-slate-400">Lãi/Lỗ Tạm Tính: </span>
+            <div className="text-slate-400 lg:inline">Lãi/Lỗ: </div>
             <span className={`font-mono font-bold ${totalUnrealizedUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-              {totalUnrealizedUsd >= 0 ? '+' : ''}${totalUnrealizedUsd.toFixed(2)}
+              {totalUnrealizedUsd >= 0 ? '+' : ''}${totalUnrealizedUsd.toFixed(1)}
             </span>
           </div>
         </div>

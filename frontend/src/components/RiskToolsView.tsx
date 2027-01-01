@@ -122,12 +122,12 @@ export const RiskToolsView: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* Tab Switcher */}
-      <div className="flex flex-wrap gap-2 p-2 rounded-2xl bg-[#0d1321] border border-slate-800">
+      <div className="flex gap-2 p-2 rounded-2xl bg-[#0d1321] border border-slate-800 overflow-x-auto no-scrollbar">
         {[
-          { id: 'sizing', label: '1. Tính Khối Lượng & Đòn Bẩy', icon: Calculator },
-          { id: 'montecarlo', label: '2. Kỳ Vọng & Monte Carlo (100 Lệnh)', icon: Dice5 },
-          { id: 'dca', label: '3. Lãi Kép & Tích Sản DCA', icon: TrendingUp },
-          { id: 'portfolio', label: '4. Phân Bổ Core – Satellite', icon: PieChart },
+          { id: 'sizing', label: '1. Position Sizing', icon: Calculator },
+          { id: 'montecarlo', label: '2. Monte Carlo 100 Lệnh', icon: Dice5 },
+          { id: 'dca', label: '3. Lãi Kép & DCA', icon: TrendingUp },
+          { id: 'portfolio', label: '4. Core – Satellite', icon: PieChart },
         ].map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
@@ -135,7 +135,7 @@ export const RiskToolsView: React.FC = () => {
             <button
               key={item.id}
               onClick={() => setTab(item.id as RiskTab)}
-              className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
+              className={`shrink-0 px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
                 active
                   ? 'bg-emerald-500 text-slate-950'
                   : 'text-slate-300 hover:bg-slate-800 hover:text-white'
@@ -477,7 +477,7 @@ export const RiskToolsView: React.FC = () => {
           </div>
 
           <div className="lg:col-span-7 p-6 rounded-2xl bg-[#0d1321] border border-slate-800 space-y-5">
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800">
                 <div className="text-[11px] text-slate-400">Tổng Tiền Tự Góp</div>
                 <div className="text-base font-bold font-mono text-slate-200 mt-1">

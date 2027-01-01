@@ -1,5 +1,7 @@
 # APEX 40 — Học Viện Trading & Đầu Tư Toàn Diện (F0 → Chuyên Gia)
 
+**🌐 Truy cập trực tiếp (Live Web App — Hỗ trợ Desktop & Mobile):** https://hiep-bi.github.io/apex40-trading-platform/
+
 Nền tảng học tập, thực hành giao dịch giả lập (Paper Trading), quản trị rủi ro định lượng và tự động cào/tổng hợp dữ liệu tài chính từ Internet.
 
 > **Tuyên ngôn thực chiến (40 năm kinh nghiệm):** Trên thị trường tài chính thực không tồn tại phương pháp "đánh đâu thắng đó 100%". Chuyên gia tạo ra tăng trưởng bền vững bằng **Kỳ vọng Toán học Dương (Positive Expectancy)**, **Quản trị Rủi ro 1%–2%** và **Kỷ luật Tâm lý**. Nền tảng chỉ phục vụ mục đích đào tạo & mô phỏng, không phải tư vấn đầu tư cá nhân.
