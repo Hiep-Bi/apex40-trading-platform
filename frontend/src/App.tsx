@@ -6,7 +6,18 @@ import { SimulatorView } from './components/SimulatorView';
 import { RiskToolsView } from './components/RiskToolsView';
 import { KnowledgeHubView } from './components/KnowledgeHubView';
 import { JournalView } from './components/JournalView';
+import { AuthModal } from './components/AuthModal';
 import { COURSE_LEVELS } from './data/curriculum';
+import {
+  isSupabaseEnabled,
+  loadCloudState,
+  supabase,
+  syncJournalDelete,
+  syncJournalInsert,
+  syncLessonToggle,
+  syncPaperCash,
+  syncQuizScore,
+} from './lib/supabase';
 import {
   ClosedTrade,
   JournalEntry,
@@ -82,6 +93,9 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [academyInitialLevel, setAcademyInitialLevel] = useState<string>('level-1');
   const [backendOnline, setBackendOnline] = useState<boolean>(false);
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
 
   const [completedLessons, setCompletedLessons] = useState<string[]>(() =>
     loadLS('apex40_completed', ['l1-1'])
@@ -105,7 +119,7 @@ export default function App() {
     loadLS('apex40_journal', SAMPLE_JOURNAL)
   );
 
-  // Persist to localStorage
+  // Persist to localStorage & Supabase Cloud when authenticated
   useEffect(() => {
     localStorage.setItem('apex40_completed', JSON.stringify(completedLessons));
   }, [completedLessons]);
@@ -114,7 +128,10 @@ export default function App() {
   }, [quizScores]);
   useEffect(() => {
     localStorage.setItem('apex40_paper_cash', JSON.stringify(paperCash));
-  }, [paperCash]);
+    if (userId) {
+      syncPaperCash(userId, paperCash).catch(() => {});
+    }
+  }, [paperCash, userId]);
   useEffect(() => {
     localStorage.setItem('apex40_positions', JSON.stringify(positions));
   }, [positions]);
@@ -127,6 +144,59 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('apex40_journal', JSON.stringify(journalEntries));
   }, [journalEntries]);
+
+  // Supabase Auth listener & initial cloud hydration
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+
+    const hydrate = async (uid: string) => {
+      try {
+        const cloud = await loadCloudState(uid);
+        if (!active || !cloud) return;
+        if (cloud.paperCash !== undefined) setPaperCash(cloud.paperCash);
+        if (cloud.completedLessons && cloud.completedLessons.length > 0) {
+          setCompletedLessons(cloud.completedLessons);
+        }
+        if (cloud.quizScores && Object.keys(cloud.quizScores).length > 0) {
+          setQuizScores(cloud.quizScores);
+        }
+        if (cloud.positions && cloud.positions.length > 0) setPositions(cloud.positions);
+        if (cloud.closedTrades && cloud.closedTrades.length > 0) setClosedTrades(cloud.closedTrades);
+        if (cloud.journalEntries && cloud.journalEntries.length > 0) {
+          setJournalEntries(cloud.journalEntries);
+        }
+      } catch {
+        // Fallback silently to localStorage if schema not migrated yet
+      }
+    };
+
+    supabase.auth.getUser().then(({ data }) => {
+      if (!active) return;
+      if (data.user) {
+        setUserId(data.user.id);
+        setUserEmail(data.user.email ?? null);
+        hydrate(data.user.id);
+      }
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      if (session?.user) {
+        setUserId(session.user.id);
+        setUserEmail(session.user.email ?? null);
+        hydrate(session.user.id);
+      } else {
+        setUserId(null);
+        setUserEmail(null);
+      }
+    });
+
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
 
   // Check backend health
   useEffect(() => {
@@ -148,16 +218,22 @@ export default function App() {
     Object.values(quizScores).filter((sc) => sc >= 70).length * 150;
 
   const toggleLessonComplete = (lessonId: string) => {
-    setCompletedLessons((prev) =>
-      prev.includes(lessonId) ? prev.filter((id) => id !== lessonId) : [...prev, lessonId]
-    );
+    setCompletedLessons((prev) => {
+      const willComplete = !prev.includes(lessonId);
+      if (userId) syncLessonToggle(userId, lessonId, willComplete).catch(() => {});
+      return willComplete ? [...prev, lessonId] : prev.filter((id) => id !== lessonId);
+    });
   };
 
   const saveQuizScore = (levelId: string, scorePct: number) => {
-    setQuizScores((prev) => ({
-      ...prev,
-      [levelId]: Math.max(prev[levelId] || 0, scorePct),
-    }));
+    setQuizScores((prev) => {
+      const best = Math.max(prev[levelId] || 0, scorePct);
+      if (userId) syncQuizScore(userId, levelId, best).catch(() => {});
+      return {
+        ...prev,
+        [levelId]: best,
+      };
+    });
   };
 
   const handleExportToJournal = (trade: ClosedTrade) => {
@@ -179,6 +255,7 @@ export default function App() {
       lessonLearned: `Xuất tự động từ Sàn Giả Lập (${trade.openedAt} → ${trade.closedAt}).`,
     };
     setJournalEntries((prev) => [entry, ...prev]);
+    if (userId) syncJournalInsert(userId, entry).catch(() => {});
   };
 
   const paperEquity =
@@ -193,6 +270,20 @@ export default function App() {
         completedCount={completedLessons.length}
         totalLessons={allLessons.length}
         backendOnline={backendOnline}
+        supabaseEnabled={isSupabaseEnabled}
+        userEmail={userEmail}
+        onOpenAuth={() => setAuthModalOpen(true)}
+      />
+
+      <AuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        userEmail={userEmail}
+        onSignOut={() => {
+          supabase?.auth.signOut();
+          setUserId(null);
+          setUserEmail(null);
+        }}
       />
 
       <main className="flex-1 min-w-0 p-5 lg:p-7 overflow-y-auto">
@@ -241,10 +332,14 @@ export default function App() {
         {activeTab === 'journal' && (
           <JournalView
             entries={journalEntries}
-            onAddEntry={(entry) => setJournalEntries((prev) => [entry, ...prev])}
-            onDeleteEntry={(id) =>
-              setJournalEntries((prev) => prev.filter((e) => e.id !== id))
-            }
+            onAddEntry={(entry) => {
+              setJournalEntries((prev) => [entry, ...prev]);
+              if (userId) syncJournalInsert(userId, entry).catch(() => {});
+            }}
+            onDeleteEntry={(id) => {
+              setJournalEntries((prev) => prev.filter((e) => e.id !== id));
+              if (userId) syncJournalDelete(userId, id).catch(() => {});
+            }}
           />
         )}
       </main>

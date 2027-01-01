@@ -12,6 +12,8 @@ import xml.etree.ElementTree as ET
 import httpx
 from bs4 import BeautifulSoup
 
+from supabase_sync import is_supabase_configured, sync_articles_to_supabase
+
 DATA_DIR = Path(__file__).parent / "data"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 KB_FILE = DATA_DIR / "scraped_knowledge.json"
@@ -435,6 +437,7 @@ async def scrape_custom_url(url: str, category: str = "Tài Liệu Tự Cào") -
     kb["articles"] = list(existing.values())
     kb["lastUpdated"] = now_iso
     save_knowledge_base(kb)
+    await sync_articles_to_supabase([article])
     return article
 
 
@@ -477,11 +480,13 @@ async def run_scraper(source_ids: Optional[List[str]] = None) -> Dict[str, Any]:
     kb["lastUpdated"] = datetime.now(timezone.utc).isoformat()
     kb["totalScrapes"] = int(kb.get("totalScrapes", 0)) + 1
     save_knowledge_base(kb)
+    sb_sync = await sync_articles_to_supabase(kb["articles"])
 
     return {
         "lastUpdated": kb["lastUpdated"],
         "totalArticles": len(kb["articles"]),
         "fetchedThisRun": len(new_articles),
         "newlyAdded": added_count,
+        "supabaseSync": sb_sync,
         "report": report,
     }

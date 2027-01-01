@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from market_data import SYMBOLS, get_ohlcv
+from supabase_sync import is_supabase_configured
 from scraper import (
     SOURCES,
     load_knowledge_base,
@@ -44,6 +45,7 @@ async def health():
         "service": "APEX 40 Trading Backend",
         "articlesCount": len(kb.get("articles", [])),
         "lastUpdated": kb.get("lastUpdated"),
+        "supabaseConnected": is_supabase_configured(),
     }
 
 

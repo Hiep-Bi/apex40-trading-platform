@@ -50,3 +50,20 @@ cd backend
 cd frontend
 npm run dev
 ```
+
+---
+
+## Kết nối Supabase Database (Tùy chọn — Đồng bộ Cloud & Auth)
+
+Ứng dụng chạy tốt ngay lập tức không cần DB (lưu trên `localStorage`). Để bật **Supabase Auth + Postgres Cloud Sync**:
+
+1. Tạo một Project miễn phí tại [supabase.com](https://supabase.com).
+2. Mở **SQL Editor** trên Supabase Dashboard, dán và chạy toàn bộ nội dung file [`supabase/migrations/20260101000000_init_apex40.sql`](supabase/migrations/20260101000000_init_apex40.sql) (đã bật sẵn **Row-Level Security (RLS)**, index chuẩn hiệu năng và cấp quyền Data API an toàn).
+3. Tạo file `frontend/.env` (không commit lên Git):
+   ```env
+   VITE_SUPABASE_URL=https://<your-project-ref>.supabase.co
+   VITE_SUPABASE_PUBLISHABLE_KEY=<your-publishable-key>
+   ```
+4. *(Tùy chọn)* Để Backend Python tự đồng bộ bài viết cào từ Internet vào bảng `public.knowledge_articles`, thêm `SUPABASE_URL` và `SUPABASE_SERVICE_ROLE_KEY` vào `backend/.env` (**tuyệt đối không đặt `service_role` ở frontend**).
+5. Khởi động lại app và bấm nút **Supabase Cloud** ở góc trái dưới Sidebar để đăng ký / đăng nhập!
+

@@ -10,6 +10,7 @@ import {
   Wifi,
   WifiOff,
   Award,
+  Database,
 } from 'lucide-react';
 import { NavTab } from '../types';
 
@@ -20,6 +21,9 @@ interface SidebarProps {
   completedCount: number;
   totalLessons: number;
   backendOnline: boolean;
+  supabaseEnabled: boolean;
+  userEmail: string | null;
+  onOpenAuth: () => void;
 }
 
 const NAV_ITEMS: { id: NavTab; label: string; sub: string; icon: React.ComponentType<{ className?: string }> }[] = [
@@ -46,6 +50,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   completedCount,
   totalLessons,
   backendOnline,
+  supabaseEnabled,
+  userEmail,
+  onOpenAuth,
 }) => {
   const rank = getRank(totalXp);
   const pct = Math.min(100, Math.round((completedCount / Math.max(totalLessons, 1)) * 100));
@@ -116,8 +123,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
         })}
       </nav>
 
-      {/* Backend status + Disclaimer */}
-      <div className="p-4 border-t border-slate-800/80 space-y-2.5">
+      {/* Backend & Supabase status + Disclaimer */}
+      <div className="p-4 border-t border-slate-800/80 space-y-2">
+        <button
+          onClick={onOpenAuth}
+          className="w-full flex items-center justify-between text-xs px-2.5 py-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 transition"
+        >
+          <span className="text-slate-300 flex items-center gap-1.5 truncate">
+            <Database className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span className="truncate">{userEmail ? userEmail : 'Supabase Cloud'}</span>
+          </span>
+          <span className={`font-semibold shrink-0 ml-1 ${userEmail ? 'text-emerald-400' : supabaseEnabled ? 'text-sky-400' : 'text-slate-400'}`}>
+            {userEmail ? 'Synced' : supabaseEnabled ? 'Đăng nhập' : 'Setup'}
+          </span>
+        </button>
+
         <div className="flex items-center justify-between text-xs px-2.5 py-2 rounded-lg bg-slate-900/90 border border-slate-800">
           <span className="text-slate-400">Data & Scraper API</span>
           {backendOnline ? (
